@@ -2120,7 +2120,10 @@ static void SelectConnectServer(wchar_t* commandLine)
 
     static const std::wstring relay = GameConfig::GetInstance().GetRelay();
     SetConnectionRelay(MU_C16(relay.c_str()));
-    g_ErrorReport.Write(L"> Connections: %ls.\r\n", relay.empty() ? L"TCP" : L"through a WebSocket relay");
+    const bool kcp = relay.empty() && GameConfig::GetInstance().GetTransport() == 1;
+    g_ErrorReport.Write(L"> Connections: %ls.\r\n",
+                        relay.empty() ? (kcp ? L"KCP over UDP, TCP fallback" : L"TCP")
+                                      : L"through a WebSocket relay");
 }
 
 // The content opens first: the user folder's name comes from the shipped defaults, and the log goes into that folder.

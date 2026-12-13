@@ -88,7 +88,35 @@ public unsafe partial class ConnectionManager
         try
         {
             var host = NativeInterop.PtrToWideString(hostPtr) ?? throw new ArgumentNullException(nameof(hostPtr));
-            return BeginConnectInner(host, port, isEncrypted == 1, onPacketReceived, onDisconnected, onOpened);
+            return BeginConnectInner(host, port, isEncrypted == 1, ClientTransportKind.Tcp, onPacketReceived, onDisconnected, onOpened);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Error establishing connection: {ex}");
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Connection failed: {ConnectFailure.Describe(ex)}");
+            return -1;
+        }
+    }
+
+    /// <summary>
+    /// Starts connecting over the selected transport.
+    /// </summary>
+    /// <param name="hostPtr">The pointer to the host name or address.</param>
+    /// <param name="port">The port.</param>
+    /// <param name="isEncrypted">Whether the MU packet encryption is used.</param>
+    /// <param name="transport">0 for TCP, 1 for KCP with TCP fallback.</param>
+    /// <param name="onPacketReceived">The packet callback.</param>
+    /// <param name="onDisconnected">The disconnect callback.</param>
+    /// <param name="onOpened">The opened callback.</param>
+    /// <returns>The connection handle, or a negative value.</returns>
+    [UnmanagedCallersOnly(EntryPoint = "ConnectionManager_BeginConnectWithTransport")]
+    public static int BeginConnectWithTransport(IntPtr hostPtr, int port, byte isEncrypted, byte transport, delegate* unmanaged<int, int, byte*, void> onPacketReceived, delegate* unmanaged<int, void> onDisconnected, delegate* unmanaged<int, void> onOpened)
+    {
+        try
+        {
+            var host = NativeInterop.PtrToWideString(hostPtr) ?? throw new ArgumentNullException(nameof(hostPtr));
+            var kind = transport == (byte)ClientTransportKind.Kcp ? ClientTransportKind.Kcp : ClientTransportKind.Tcp;
+            return BeginConnectInner(host, port, isEncrypted == 1, kind, onPacketReceived, onDisconnected, onOpened);
         }
         catch (Exception ex)
         {
@@ -168,9 +196,11 @@ public unsafe partial class ConnectionManager
         Connections.TryRemove(handle, out _);
     }
 
-    private static int BeginConnectInner(string host, int port, bool isEncrypted, delegate* unmanaged<int, int, byte*, void> onPacketReceived, delegate* unmanaged<int, void> onDisconnected, delegate* unmanaged<int, void> onOpened)
+    private static int BeginConnectInner(string host, int port, bool isEncrypted, ClientTransportKind transportKind, delegate* unmanaged<int, int, byte*, void> onPacketReceived, delegate* unmanaged<int, void> onDisconnected, delegate* unmanaged<int, void> onOpened)
     {
-        var pipe = new DeferredTcpPipe();
+        IClientTransport pipe = transportKind == ClientTransportKind.Kcp && _relay is null
+            ? new DeferredKcpPipe()
+            : new DeferredTcpPipe();
         var encryptor = isEncrypted ? new PipelinedXor32Encryptor(new PipelinedSimpleModulusEncryptor(pipe.Output, PipelinedSimpleModulusEncryptor.DefaultClientKey).Writer) : null;
         var decryptor = isEncrypted ? new PipelinedSimpleModulusDecryptor(pipe.Input, PipelinedSimpleModulusDecryptor.DefaultClientKey) : null;
         var connection = new Connection(pipe, decryptor, encryptor, new NullLogger<Connection>());

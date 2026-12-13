@@ -210,6 +210,8 @@ using onHandle = void(int32_t);
 
 typedef int32_t(CORECLR_DELEGATE_CALLTYPE* BeginConnect)(const char16_t*, int32_t, BYTE, onPacketReceived, onHandle,
                                                          onHandle);
+typedef int32_t(CORECLR_DELEGATE_CALLTYPE* BeginConnectWithTransport)(const char16_t*, int32_t, BYTE, BYTE,
+                                                                      onPacketReceived, onHandle, onHandle);
 typedef void(CORECLR_DELEGATE_CALLTYPE* Disconnect)(int32_t);
 typedef void(CORECLR_DELEGATE_CALLTYPE* BeginReceive)(int32_t);
 typedef void(CORECLR_DELEGATE_CALLTYPE* Send)(int32_t, const BYTE*, int32_t);
@@ -217,6 +219,13 @@ typedef void(CORECLR_DELEGATE_CALLTYPE* Send)(int32_t, const BYTE*, int32_t);
 BeginConnect GetBeginConnect()
 {
     static const auto function = LoadManagedSymbol<BeginConnect>("ConnectionManager_BeginConnect");
+    return function;
+}
+
+BeginConnectWithTransport GetBeginConnectWithTransport()
+{
+    static const auto function =
+        LoadManagedSymbol<BeginConnectWithTransport>("ConnectionManager_BeginConnectWithTransport");
     return function;
 }
 
@@ -270,10 +279,11 @@ bool Connection::ApplyQueuedEvent(const int32_t handle, const Network::Connectio
 }
 
 Connection::Connection(const char16_t* host, int32_t port, bool isEncrypted,
-                       void (*packetHandler)(int32_t, const BYTE*, int32_t), bool startReceiving)
+                       void (*packetHandler)(int32_t, const BYTE*, int32_t), bool startReceiving, BYTE transport)
 {
     this->_packetHandler = packetHandler;
     const auto beginConnect = GetBeginConnect();
+    const auto beginConnectWithTransport = GetBeginConnectWithTransport();
     if (!beginConnect)
     {
         _lifecycle.Apply(Network::ConnectionEvent::Closed); // no connect could start
@@ -281,16 +291,25 @@ Connection::Connection(const char16_t* host, int32_t port, bool isEncrypted,
     }
 
     // Before connecting, so a failure the library logs follows the address it was for.
-    mu::log::Get("dotnet")->info("NET: connecting to {} (encrypted={})",
+    mu::log::Get("dotnet")->info("NET: connecting to {} (encrypted={}, transport={})",
                                  Network::DescribeEndpointForLog(std::u16string_view(host ? host : u""), port),
-                                 isEncrypted ? 1 : 0);
+                                 isEncrypted ? 1 : 0,
+                                 transport == static_cast<BYTE>(Transport::Kcp) ? "kcp" : "tcp");
 
     // The packet senders need the handle, and the object takes callbacks from the moment it is registered.
     _chatServer = std::make_unique<PacketFunctions_ChatServer>();
     _connectServer = std::make_unique<PacketFunctions_ConnectServer>();
     _gameServer = std::make_unique<PacketFunctions_ClientToServer>();
     const int32_t handle = Connections().AddCreated(
-        [&] { return beginConnect(host, port, isEncrypted ? 1 : 0, &OnPacketReceivedS, &OnDisconnectedS, &OnOpenedS); },
+        [&] {
+            if (beginConnectWithTransport)
+            {
+                return beginConnectWithTransport(host, port, isEncrypted ? 1 : 0, transport, &OnPacketReceivedS,
+                                                 &OnDisconnectedS, &OnOpenedS);
+            }
+
+            return beginConnect(host, port, isEncrypted ? 1 : 0, &OnPacketReceivedS, &OnDisconnectedS, &OnOpenedS);
+        },
         this);
     mu::log::Get("dotnet")->info("NET: connect started, handle={}", handle);
     if (handle <= 0)

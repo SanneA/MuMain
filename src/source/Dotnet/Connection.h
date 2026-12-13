@@ -48,6 +48,13 @@ void SetConnectionRelay(const char16_t* relay);
 
 class Connection
 {
+public:
+    enum class Transport : BYTE
+    {
+        Tcp = 0,
+        Kcp = 1,
+    };
+
 private:
     static void OnPacketReceivedS(int32_t handle, int32_t size, BYTE* data);
     static void OnDisconnectedS(int32_t handle);
@@ -73,7 +80,8 @@ public:
     // Starts connecting and returns at once; State() tells how it goes. Sends made while connecting go out once
     // the connection opens. Without startReceiving, what the server sends waits until StartReceiving().
     Connection(const char16_t* host, int32_t port, bool isEncrypted,
-               void (*packetHandler)(int32_t, const BYTE*, int32_t), bool startReceiving = true);
+               void (*packetHandler)(int32_t, const BYTE*, int32_t), bool startReceiving = true,
+               BYTE transport = 0);
     ~Connection();
 
     // The handle is registered for this object; a copy would unregister it when destroyed.

@@ -71,6 +71,9 @@ public:
         return m_relay;
     }
 
+    // 0 = TCP, 1 = KCP over UDP with TCP fallback. Default TCP.
+    int GetTransport() const { return m_transport; }
+
     void SetServerIP(const std::wstring& ip);
     void SetServerPort(int port);
 
@@ -273,6 +276,7 @@ private:
     std::wstring m_serverIP;
     int m_serverPort;
     std::wstring m_relay;
+    int m_transport = 0;
 
     std::wstring m_uiLocale;
     bool m_translateItemNames;

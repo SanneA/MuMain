@@ -19,7 +19,7 @@ public sealed class ConnectionWrapper : IDisposable
 {
     private readonly int _handle;
     private readonly Connection _connection;
-    private readonly DeferredTcpPipe _pipe;
+    private readonly IClientTransport _pipe;
     private readonly OutboundFlushLoop _outboundFlushLoop;
     private readonly bool _networkDiagnosticsEnabled = Environment.GetEnvironmentVariable("MU_NETWORK_DIAGNOSTICS") == "1";
 
@@ -59,7 +59,7 @@ public sealed class ConnectionWrapper : IDisposable
     /// <param name="onOpened">
     /// The pointer to an unmanaged method which is called when the connection opened. Parameter: handle.
     /// </param>
-    internal unsafe ConnectionWrapper(int handle, Connection connection, DeferredTcpPipe pipe, delegate* unmanaged<int, int, byte*, void> onPacketReceived, delegate* unmanaged<int, void> onDisconnected, delegate* unmanaged<int, void> onOpened)
+    internal unsafe ConnectionWrapper(int handle, Connection connection, IClientTransport pipe, delegate* unmanaged<int, int, byte*, void> onPacketReceived, delegate* unmanaged<int, void> onDisconnected, delegate* unmanaged<int, void> onOpened)
     {
         this._handle = handle;
         this._connection = connection;
@@ -87,14 +87,7 @@ public sealed class ConnectionWrapper : IDisposable
     /// <param name="timeout">How long the whole connect may take.</param>
     public void Connect(string host, int port, string? relay, TimeSpan timeout)
     {
-        if (relay is null)
-        {
-            this._pipe.Start(host, port, timeout, this.NotifyOpened, this.OnConnectFailed);
-        }
-        else
-        {
-            this._pipe.Start(DeferredTcpPipe.RelayAddress(relay, host, port), timeout, this.NotifyOpened, this.OnConnectFailed);
-        }
+        this._pipe.Start(host, port, relay, timeout, this.NotifyOpened, this.OnConnectFailed);
     }
 
     /// <summary>

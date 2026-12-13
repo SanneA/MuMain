@@ -21,7 +21,7 @@ using System.Threading.Tasks;
 /// once, the connection opens in the background, and what was written meanwhile goes out once it opens. A connect
 /// that fails completes <see cref="Input"/> with the error, as a connection the server closes would.
 /// </summary>
-internal sealed class DeferredTcpPipe : IDuplexPipe, IDisposable
+internal sealed class DeferredTcpPipe : IClientTransport, IDisposable
 {
     /// <summary>Idle time, in seconds, before the OS starts sending TCP keep-alive probes.</summary>
     private const int KeepAliveIdleSeconds = 4;
@@ -60,6 +60,19 @@ internal sealed class DeferredTcpPipe : IDuplexPipe, IDisposable
 
     /// <inheritdoc />
     public PipeWriter Output => this._output.Writer;
+
+    /// <inheritdoc />
+    public void Start(string host, int port, string? relay, TimeSpan timeout, Action onOpened, Action<Exception> onFailed)
+    {
+        if (relay is null)
+        {
+            this.Start(host, port, timeout, onOpened, onFailed);
+        }
+        else
+        {
+            this.Start(RelayAddress(relay, host, port), timeout, onOpened, onFailed);
+        }
+    }
 
     /// <summary>
     /// Starts connecting in the background and returns at once.

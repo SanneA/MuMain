@@ -16,6 +16,7 @@ namespace
 // PacketBindings_*.h. tests/check_network_bridge.py keeps these lists and the lookups the same.
 constexpr ManagedExport kManagedExports_Connection[] = {
     {"ConnectionManager_BeginConnect"},
+    {"ConnectionManager_BeginConnectWithTransport"},
     {"ConnectionManager_Disconnect"},
     {"ConnectionManager_BeginReceive"},
     {"ConnectionManager_Send"},

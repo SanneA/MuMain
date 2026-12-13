@@ -121,6 +121,13 @@ void GameConfig::Load()
             "config.ini: Relay is not a ws:// or wss:// address with a host; connecting over TCP");
     }
 
+    const std::wstring transport = ReadString(CfgSectionConnectionSettings, CfgKeyTransport, CfgDefaultTransport);
+    m_transport = _wcsicmp(transport.c_str(), L"kcp") == 0 ? 1 : 0;
+    if (m_transport == 0 && _wcsicmp(transport.c_str(), L"tcp") != 0)
+    {
+        mu::log::Get("core")->warn("config.ini: unknown Transport; using TCP");
+    }
+
     m_chatCommandFavourites = ReadStringList(L"ChatCommands", L"Favourite");
     m_chatCommandTemplates = ReadStringList(L"ChatCommands", L"Template");
 
@@ -174,6 +181,7 @@ void GameConfig::Save()
     WriteString(CfgSectionConnectionSettings, CfgKeyServerIP, m_serverIP);
     WriteInt(CfgSectionConnectionSettings, CfgKeyServerPort, m_serverPort);
     WriteString(CfgSectionConnectionSettings, CfgKeyRelay, m_relay);
+    WriteString(CfgSectionConnectionSettings, CfgKeyTransport, m_transport == 1 ? L"Kcp" : L"Tcp");
 
     WriteStringList(L"ChatCommands", L"Favourite", m_chatCommandFavourites);
     WriteStringList(L"ChatCommands", L"Template", m_chatCommandTemplates);

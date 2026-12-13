@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Core/Platform/Quit.h"
 #include "Core/Utilities/Random.h"
 #include "App/Control/ControlTaps.h"
@@ -447,7 +448,10 @@ BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port)
     g_ConsoleDebug->Write(MCD_NORMAL, L"[Connect to Server] ip address = %ls, port = %d", IpAddr, Port);
 
     s_connectAttempt = ConnectAttempt{IpAddr, Port};
-    SocketClient = new Connection(MU_C16(IpAddr), Port, IsGameServerPort(Port), &HandleIncomingPacket);
+    const BYTE transport = IsGameServerPort(Port)
+        ? static_cast<BYTE>(GameConfig::GetInstance().GetTransport())
+        : static_cast<BYTE>(Connection::Transport::Tcp);
+    SocketClient = new Connection(MU_C16(IpAddr), Port, IsGameServerPort(Port), &HandleIncomingPacket, true, transport);
     // Only a connect that couldn't even start fails here; one the server refuses closes later (FinishFailedConnect).
     if (SocketClient->FailedToOpen())
     {
@@ -462,8 +466,11 @@ BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port)
 
 std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port)
 {
+    const BYTE transport = IsGameServerPort(Port)
+        ? static_cast<BYTE>(GameConfig::GetInstance().GetTransport())
+        : static_cast<BYTE>(Connection::Transport::Tcp);
     return std::make_unique<Connection>(MU_C16(IpAddr), Port, IsGameServerPort(Port), &HandleIncomingPacket,
-                                        /*startReceiving=*/false);
+                                        /*startReceiving=*/false, transport);
 }
 
 bool FinishFailedConnect()
